@@ -1,27 +1,40 @@
 # MaliBoost
 
-**Minecraft Java 1.17.1 · Fabric · Android / Mali-G57**
+**Alpha 1 · Minecraft Java 1.17.1 · Fabric · Android / Mali-G57**
 
-MaliBoost is a client-side performance project focused on improving CPU and GPU efficiency without deliberately lowering visual quality.
+MaliBoost is a client-side performance toolkit. It is designed to complement existing optimization mods and preserve the game's visual quality.
 
-## Current status
+## Alpha 1
 
-Version 0.1.0 is the project foundation: Fabric initialization, runtime detection of common optimization mods, and a Gradle build pipeline. **No performance optimization is active yet.** The goal is to establish a reliable build and compatibility baseline before adding mixins.
+This first usable build provides:
 
-## Design rules
+- Runtime detection of common optimization mods to avoid overlapping implementations.
+- A lightweight performance HUD showing FPS, average frame time, and Java heap usage.
+- F8 toggles the HUD on and off.
+- A GitHub Actions build that produces a downloadable JAR artifact.
 
-- Preserve textures, lighting, particles, animations, render distance, resolution, and other visual settings.
-- Keep each optimization isolated so it can be disabled independently.
-- Detect existing optimization mods before implementing overlapping behavior.
-- Avoid replacing whole renderer or world classes.
-- Prefer small, version-specific hooks with clear compatibility boundaries.
-- Never claim an FPS gain without a repeatable before/after test.
+**Important:** Alpha 1 is a measurement and compatibility baseline. It does not yet claim or apply an FPS-boosting patch. The HUD lets us measure the tablet's real bottlenecks before choosing optimizations instead of adding risky changes that reduce visual quality or break mod compatibility.
+
+## Installation
+
+1. Install Fabric Loader for Minecraft 1.17.1.
+2. Install Fabric API for 1.17.1.
+3. Download the MaliBoost JAR from the repository's GitHub Actions artifact.
+4. Put the JAR in the instance's `mods` folder.
+
+## HUD
+
+Press **F8** to show or hide the overlay.
+
+- FPS: frames rendered during the last measurement interval.
+- Frame: average frame time in milliseconds during that interval.
+- Heap: currently used Java heap relative to the configured maximum.
 
 ## Compatibility
 
-Target: Minecraft 1.17.1 with Fabric Loader. Startup detection includes Sodium, Lithium, Starlight, FerriteCore, C2ME, Entity Culling, Iris, Indium, Enhanced Block Entities, and Dynamic FPS.
+MaliBoost detects Sodium, Lithium, Starlight, Phosphor, FerriteCore, C2ME, Entity Culling, Iris, Indium, Enhanced Block Entities, and Dynamic FPS.
 
-Detection is informational at this stage; it is not yet a guarantee of integration with every mod.
+Detection is informational. Alpha 1 does not replace or patch those mods.
 
 ## Build
 
@@ -33,10 +46,6 @@ gradle build
 
 The distributable JAR is generated in `build/libs/`.
 
-## Roadmap
+## Next
 
-1. Establish a reproducible performance baseline.
-2. Add diagnostics for frame time, tick time, memory pressure, and loaded optimization mods.
-3. Implement isolated optimizations only where profiling identifies real overhead.
-4. Test with vanilla Fabric and common optimization combinations.
-5. Benchmark on the target Android/Mali device before publishing performance claims.
+The next optimization will be selected from measurements and implemented as an isolated, compatibility-aware patch. Textures, lighting, particles, animations, render distance, and resolution are not to be reduced as a shortcut.

@@ -3,7 +3,7 @@
   "id": "maliboost",
   "version": "${version}",
   "name": "MaliBoost",
-  "description": "A compatibility-first performance foundation for Minecraft 1.17.1 on Android Mali GPUs.",
+  "description": "A compatibility-first performance toolkit for Minecraft 1.17.1, with a lightweight runtime monitor.",
   "authors": ["Halefer0"],
   "contact": {
     "sources": "https://github.com/Halefer0/MaliBoost"
@@ -11,10 +11,16 @@
   "license": "All-Rights-Reserved",
   "environment": "client",
   "entrypoints": {
-    "main": ["dev.halefer.maliboost.MaliBoost"]
+    "main": [
+      "dev.halefer.maliboost.MaliBoost"
+    ],
+    "client": [
+      "dev.halefer.maliboost.client.MaliBoostClient"
+    ]
   },
   "depends": {
     "fabricloader": ">=0.14.0",
+    "fabric": "*",
     "minecraft": "1.17.1",
     "java": ">=16"
   }

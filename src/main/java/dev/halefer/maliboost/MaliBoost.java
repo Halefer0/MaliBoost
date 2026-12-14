@@ -12,8 +12,9 @@ public final class MaliBoost implements ModInitializer {
     public static final Logger LOGGER = LoggerFactory.getLogger("MaliBoost");
 
     private static final List<String> OPTIMIZATION_MODS = List.of(
-            "sodium", "lithium", "starlight", "ferritecore", "c2me",
-            "entityculling", "iris", "indium", "enhanced_block_entities", "dynamicfps"
+            "sodium", "lithium", "starlight", "phosphor", "ferritecore",
+            "c2me", "entityculling", "iris", "indium",
+            "enhanced_block_entities", "dynamicfps"
     );
 
     @Override
@@ -23,12 +24,11 @@ public final class MaliBoost implements ModInitializer {
                 .map(container -> container.getMetadata().getVersion().getFriendlyString())
                 .orElse("unknown");
 
-        LOGGER.info("MaliBoost {} initialized for Minecraft 1.17.1.", version);
+        LOGGER.info("MaliBoost {} loaded for Minecraft 1.17.1.", version);
         for (String modId : OPTIMIZATION_MODS) {
             if (loader.isModLoaded(modId)) {
-                LOGGER.info("Detected optional optimization mod: {}. No overlapping feature is being replaced.", modId);
+                LOGGER.info("Detected optimization mod '{}'; MaliBoost will not duplicate its feature set.", modId);
             }
         }
-        LOGGER.info("Compatibility scan complete. No rendering or gameplay settings have been changed.");
     }
 }

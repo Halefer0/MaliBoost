@@ -164,9 +164,17 @@ public final class MaliBoostClient implements ClientModInitializer {
     private static int estimateOnePercentLow() {
         if (historyCount < 20) return 0;
         double slowest = 0.0D;
+        double secondSlowest = 0.0D;
         for (int i = 0; i < historyCount; i++) {
-            if (FRAME_MS[i] > slowest) slowest = FRAME_MS[i];
+            double value = FRAME_MS[i];
+            if (value >= slowest) {
+                secondSlowest = slowest;
+                slowest = value;
+            } else if (value > secondSlowest) {
+                secondSlowest = value;
+            }
         }
-        return slowest <= 0.0D ? 0 : (int) (1000.0D / slowest);
+        double tailAverage = (slowest + secondSlowest) * 0.5D;
+        return tailAverage <= 0.0D ? 0 : (int) (1000.0D / tailAverage);
     }
 }

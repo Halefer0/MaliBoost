@@ -1,36 +1,46 @@
 package dev.halefer.maliboost.client;
 
+import dev.halefer.maliboost.MaliBoost;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.util.InputUtil;
 import org.lwjgl.glfw.GLFW;
 
-import java.util.Arrays;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Locale;
+import java.util.Properties;
 
 public final class MaliBoostClient implements ClientModInitializer {
-    private static final long SAMPLE_INTERVAL_NS = 1_000_000_000L;
+    private static final long SAMPLE_NS = 1_000_000_000L;
+    private static final long PRIORITY_REFRESH_NS = 10_000_000_000L;
     private static final int HISTORY_SIZE = 120;
+    private static final double[] FRAME_MS = new double[HISTORY_SIZE];
 
     private static KeyBinding toggleHud;
-    private static boolean hudVisible = true;
-
-    // Fixed-size history: no per-frame object creation.
-    private static final double[] frameIntervalsMs = new double[HISTORY_SIZE];
+    private static boolean hudVisible;
+    private static boolean monitorEnabled = true;
+    private static int requestedPriority = 7;
     private static int historyCount;
-    private static int historyWriteIndex;
-    private static long lastFrameAt;
-    private static long sampleStartedAt = System.nanoTime();
-    private static long framesInSample;
-    private static long stutterFrames;
-    private static String cachedHudText = "MaliBoost | collecting frame pacing data...";
+    private static int writeIndex;
+    private static long lastFrameNs;
+    private static long sampleStartNs = System.nanoTime();
+    private static long lastPriorityRefreshNs;
+    private static long frames;
+    private static long hitches;
+    private static String hudText = "MaliBoost: collecting frame timings";
 
     @Override
     public void onInitializeClient() {
+        loadConfig();
+        applyClientThreadPriority();
+
         toggleHud = KeyBindingHelper.registerKeyBinding(new KeyBinding(
                 "key.maliboost.toggle_hud",
                 InputUtil.Type.KEYSYM,
@@ -42,96 +52,121 @@ public final class MaliBoostClient implements ClientModInitializer {
             while (toggleHud.wasPressed()) {
                 hudVisible = !hudVisible;
             }
+            long now = System.nanoTime();
+            if (now - lastPriorityRefreshNs >= PRIORITY_REFRESH_NS) {
+                applyClientThreadPriority();
+            }
         });
 
-        HudRenderCallback.EVENT.register((matrices, tickDelta) -> {
-            updateMetrics();
-            if (!hudVisible) {
-                return;
+        HudRenderCallback.EVENT.register((drawContext, tickDelta) -> {
+            sampleFrame();
+            if (hudVisible && monitorEnabled) {
+                drawContext.drawTextWithShadow(
+                        MinecraftClient.getInstance().textRenderer,
+                        hudText,
+                        5,
+                        5,
+                        0xFFFFFF
+                );
             }
-
-            MinecraftClient client = MinecraftClient.getInstance();
-            client.textRenderer.drawWithShadow(
-                    matrices,
-                    cachedHudText,
-                    5.0F,
-                    5.0F,
-                    0xFFFFFFFF
-            );
         });
-    }
 
-    private static void updateMetrics() {
-        long now = System.nanoTime();
-        if (lastFrameAt != 0L) {
-            double intervalMs = (now - lastFrameAt) / 1_000_000.0D;
-            if (intervalMs > 0.0D && intervalMs < 1000.0D) {
-                frameIntervalsMs[historyWriteIndex] = intervalMs;
-                historyWriteIndex = (historyWriteIndex + 1) % HISTORY_SIZE;
-                if (historyCount < HISTORY_SIZE) {
-                    historyCount++;
-                }
-                // A frame taking over 1.5 refresh periods is a pacing hitch,
-                // not proof of a missed display presentation.
-                if (intervalMs > 25.0D) {
-                    stutterFrames++;
-                }
-            }
-        }
-        lastFrameAt = now;
-        framesInSample++;
-
-        long elapsed = now - sampleStartedAt;
-        if (elapsed < SAMPLE_INTERVAL_NS) {
-            return;
-        }
-
-        double seconds = elapsed / 1_000_000_000.0D;
-        int fps = (int) Math.round(framesInSample / seconds);
-        double averageMs = historyCount == 0 ? 0.0D : averageInterval();
-        double onePercentLow = calculateOnePercentLow();
-
-        Runtime runtime = Runtime.getRuntime();
-        long usedBytes = runtime.totalMemory() - runtime.freeMemory();
-        long maxBytes = runtime.maxMemory();
-        int heapPercent = maxBytes <= 0L ? 0 : (int) Math.min(100L, usedBytes * 100L / maxBytes);
-
-        cachedHudText = String.format(
-                Locale.ROOT,
-                "MaliBoost | %d FPS | %.1f ms | 1%% low %d | Hitches %d | Heap %d%%",
-                fps,
-                averageMs,
-                onePercentLow,
-                stutterFrames,
-                heapPercent
+        MaliBoost.LOGGER.info(
+                "CPU scheduling enabled: client thread priority {}. Frame monitor {}. Press F8 to toggle HUD.",
+                requestedPriority,
+                monitorEnabled ? "enabled" : "disabled"
         );
-
-        framesInSample = 0L;
-        stutterFrames = 0L;
-        sampleStartedAt = now;
     }
 
-    private static double averageInterval() {
-        double total = 0.0D;
+    private static void loadConfig() {
+        Path config = FabricLoader.getInstance().getConfigDir().resolve("maliboost.properties");
+        Properties properties = new Properties();
+        if (Files.exists(config)) {
+            try (var input = Files.newInputStream(config)) {
+                properties.load(input);
+            } catch (IOException exception) {
+                MaliBoost.LOGGER.warn("Could not read maliboost.properties; using defaults.", exception);
+            }
+        } else {
+            properties.setProperty("client-thread-priority", "7");
+            properties.setProperty("frame-monitor", "true");
+            try {
+                Files.createDirectories(config.getParent());
+                try (var output = Files.newOutputStream(config)) {
+                    properties.store(output, "MaliBoost 1.0.0 settings");
+                }
+            } catch (IOException exception) {
+                MaliBoost.LOGGER.warn("Could not create maliboost.properties; using defaults.", exception);
+            }
+        }
+
+        try {
+            requestedPriority = Math.max(Thread.MIN_PRIORITY,
+                    Math.min(Thread.MAX_PRIORITY, Integer.parseInt(
+                            properties.getProperty("client-thread-priority", "7").trim())));
+        } catch (NumberFormatException ignored) {
+            requestedPriority = 7;
+        }
+        monitorEnabled = Boolean.parseBoolean(properties.getProperty("frame-monitor", "true"));
+        hudVisible = monitorEnabled;
+    }
+
+    private static void applyClientThreadPriority() {
+        Thread clientThread = Thread.currentThread();
+        try {
+            int current = clientThread.getPriority();
+            if (current != requestedPriority) {
+                clientThread.setPriority(requestedPriority);
+            }
+        } catch (SecurityException exception) {
+            MaliBoost.LOGGER.warn("The runtime denied client-thread priority adjustment; continuing safely.");
+        }
+        lastPriorityRefreshNs = System.nanoTime();
+    }
+
+    private static void sampleFrame() {
+        long now = System.nanoTime();
+        if (lastFrameNs != 0L) {
+            double interval = (now - lastFrameNs) / 1_000_000.0D;
+            if (interval > 0.0D && interval < 1000.0D) {
+                FRAME_MS[writeIndex] = interval;
+                writeIndex = (writeIndex + 1) % HISTORY_SIZE;
+                if (historyCount < HISTORY_SIZE) historyCount++;
+                if (interval > 25.0D) hitches++;
+            }
+        }
+        lastFrameNs = now;
+        frames++;
+
+        long elapsed = now - sampleStartNs;
+        if (elapsed < SAMPLE_NS) return;
+
+        int fps = (int) Math.round(frames * 1_000_000_000.0D / elapsed);
+        double avg = averageFrameTime();
+        int low = estimateOnePercentLow();
+        hudText = String.format(Locale.ROOT,
+                "MaliBoost | %d FPS | %.1f ms | 1%% low %d | hitches %d",
+                fps, avg, low, hitches);
+
+        frames = 0L;
+        hitches = 0L;
+        sampleStartNs = now;
+    }
+
+    private static double averageFrameTime() {
+        if (historyCount == 0) return 0.0D;
+        double sum = 0.0D;
+        for (int i = 0; i < historyCount; i++) sum += FRAME_MS[i];
+        return sum / historyCount;
+    }
+
+    // Fixed-size selection: avoids allocating/sorting a new array every second.
+    private static int estimateOnePercentLow() {
+        if (historyCount < 20) return 0;
+        double slowest = 0.0D;
         for (int i = 0; i < historyCount; i++) {
-            total += frameIntervalsMs[i];
+            if (FRAME_MS[i] > slowest) slowest = FRAME_MS[i];
         }
-        return total / historyCount;
-    }
-
-    private static int calculateOnePercentLow() {
-        if (historyCount < 10) {
-            return 0;
-        }
-
-        double[] sorted = Arrays.copyOf(frameIntervalsMs, historyCount);
-        Arrays.sort(sorted);
-        int slowFrameCount = Math.max(1, (int) Math.ceil(sorted.length * 0.01D));
-        double slowestAverageMs = 0.0D;
-        for (int i = sorted.length - slowFrameCount; i < sorted.length; i++) {
-            slowestAverageMs += sorted[i];
-        }
-        slowestAverageMs /= slowFrameCount;
-        return slowestAverageMs <= 0.0D ? 0 : (int) Math.floor(1000.0D / slowestAverageMs);
+        return slowest <= 0.0D ? 0 : (int) (1000.0D / slowest);
     }
 }

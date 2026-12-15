@@ -1,45 +1,40 @@
-# MaliBoost
+# MaliBoost 1.0.0
 
-**Alpha 2 · Minecraft Java 1.17.1 · Fabric · Android / Mali-G57**
+**Minecraft Java 1.20.1 · Fabric · Android / Mali-G57**
 
-MaliBoost is a client-side performance toolkit designed to complement existing optimization mods while preserving visual quality.
+MaliBoost is a client-side performance utility designed to preserve the game's visual output and coexist with Sodium, Iris, Lithium, FerriteCore, C2ME, and Entity Culling.
 
-## Alpha 2 — frame pacing diagnostics
+## Included in 1.0.0
 
-- Adds a rolling 120-frame timing history.
-- Shows average render-callback interval, estimated 1% low, and hitch count.
-- Uses a fixed-size history buffer and avoids creating objects on every frame.
-- Keeps the HUD text cached and updates it once per second.
-- F8 toggles the HUD.
+- Requests a slightly elevated Java priority for Minecraft's client/game thread (default priority 7 of 10).
+- Reapplies the requested priority every 10 seconds if another component changes it.
+- Does not force V-Sync, change the FPS cap, lower render distance, remove entities/particles, disable animations, or alter textures/lighting.
+- Includes a low-overhead frame callback monitor with average frame interval, estimated 1% low proxy, and hitch count.
+- Press F8 to toggle the performance HUD.
 
-**Important limitation:** the Java Fabric HUD can measure intervals between Minecraft HUD render callbacks, but it cannot observe the exact time each buffer is presented by Android SurfaceFlinger. It therefore cannot guarantee that the visible display cadence is smooth. Android's official Frame Pacing (Swappy) requires native integration around the EGL buffer-swap call; a normal Fabric Java mod cannot safely replace that pipeline from the HUD callback. We do not force VSync or change the user's frame cap because that can increase input latency or conflict with the launcher.
+## Configuration
 
-## What the HUD means
+After first launch, edit `.minecraft/config/maliboost.properties`:
 
-- **FPS:** render callbacks counted during the latest one-second sample.
-- **ms:** average interval between recent render callbacks.
-- **1% low:** estimated low-end rate from the slowest 1% of the rolling frame intervals.
-- **Hitches:** intervals longer than 25 ms during the latest sample.
-- **Heap:** Java heap usage relative to the configured maximum.
+```properties
+client-thread-priority=7
+frame-monitor=true
+```
 
-These are render-thread diagnostics, not Android-presented-frame measurements.
+Valid Java thread priorities are 1–10. Default 7 is intentionally moderate; higher values are not automatically faster and can starve other threads. Restart Minecraft after changing the priority.
 
-## Installation
+## Important limitations
 
-1. Use Fabric Loader for Minecraft 1.17.1.
-2. Install Fabric API for 1.17.1.
-3. Put the MaliBoost JAR in the instance's `mods` folder.
+A Fabric mod cannot directly control Android SurfaceFlinger or the OpenLTW EGL buffer-swap pipeline. The HUD measures Minecraft's render callback intervals, not physical display presentation. This release does not claim to fix presentation pacing or guarantee a specific FPS increase. The thread-priority adjustment is a conservative scheduling optimization; its benefit depends on the Android runtime and device load.
 
 ## Compatibility
 
-MaliBoost detects Sodium, Lithium, Starlight, Phosphor, FerriteCore, C2ME, Entity Culling, Iris, Indium, Enhanced Block Entities, and Dynamic FPS. Alpha 2 does not duplicate their rendering or simulation patches.
+Client-side only. Intended for Minecraft 1.20.1, Java 17, Fabric Loader 0.15+, and Fabric API 0.92.2+1.20.1. It does not replace the optimizations provided by Sodium, Lithium, Starlight, FerriteCore, C2ME, Entity Culling, or Iris.
 
 ## Build
 
-Requires JDK 17 and Gradle 8.6.
-
 ```bash
-gradle build
+gradle --no-daemon clean build
 ```
 
-Textures, lighting, particles, animations, render distance, simulation, and resolution are not reduced as a shortcut.
+The distributable JAR is in `build/libs/`.

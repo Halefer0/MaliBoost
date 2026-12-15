@@ -9,25 +9,20 @@ import java.util.List;
 
 public final class MaliBoost implements ModInitializer {
     public static final String MOD_ID = "maliboost";
-    public static final Logger LOGGER = LoggerFactory.getLogger("MaliBoost");
+    public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
 
-    private static final List<String> OPTIMIZATION_MODS = List.of(
-            "sodium", "lithium", "starlight", "phosphor", "ferritecore",
+    private static final List<String> COMPATIBLE_OPTIMIZERS = List.of(
+            "sodium", "lithium", "starlight", "ferritecore",
             "c2me", "entityculling", "iris", "indium",
             "enhanced_block_entities", "dynamicfps"
     );
 
     @Override
     public void onInitialize() {
-        FabricLoader loader = FabricLoader.getInstance();
-        String version = loader.getModContainer(MOD_ID)
-                .map(container -> container.getMetadata().getVersion().getFriendlyString())
-                .orElse("unknown");
-
-        LOGGER.info("MaliBoost {} loaded for Minecraft 1.17.1.", version);
-        for (String modId : OPTIMIZATION_MODS) {
-            if (loader.isModLoaded(modId)) {
-                LOGGER.info("Detected optimization mod '{}'; MaliBoost will not duplicate its feature set.", modId);
+        LOGGER.info("MaliBoost 1.0.0 initialized for Minecraft 1.20.1.");
+        for (String modId : COMPATIBLE_OPTIMIZERS) {
+            if (FabricLoader.getInstance().isModLoaded(modId)) {
+                LOGGER.info("Detected {}. MaliBoost will avoid replacing its rendering/tick optimizations.", modId);
             }
         }
     }
